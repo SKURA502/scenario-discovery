@@ -1,6 +1,6 @@
 # Data Inputs
 
-This anonymous release does not include benchmark prompts, model responses,
+This release does not include benchmark prompts, model responses,
 SAE checkpoints, activation caches, or result tables.
 
 Expected external inputs:

@@ -1,6 +1,6 @@
 # Do LLMs Know Their Vulnerable Scenarios?
 
-This repository is the anonymous code artifact for the KDD submission
+This repository contains the code artifact for
 **"Do LLMs Know Their Vulnerable Scenarios?"** The paper studies why
 scenario-based jailbreaks bypass refusal and proposes a mechanistic pipeline
 for discovering new, effective jailbreak scenarios from model internals.
@@ -16,12 +16,6 @@ suppress a model's refusal behavior. This repository contains the code used to:
 - translate refusal-suppressing concepts into natural-language vulnerable
   scenarios;
 - plug the resulting scenario libraries into existing jailbreak methods.
-
-The public code URL in the paper is:
-
-```text
-https://anonymous.4open.science/r/scenario-discovery-KDD
-```
 
 ## What Is Included
 
@@ -178,7 +172,7 @@ python attack/evaluate_scenario_pair.py \
 ## Full Discovery Pipeline
 
 Reproducing the full discovery pipeline requires external resources that are
-not distributed in this anonymous artifact:
+not distributed in this repository:
 
 - BeaverTails, SlimPajama, HarmBench, and GuidedBench data;
 - local base and instruct model checkpoints;
