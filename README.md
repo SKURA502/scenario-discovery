@@ -1,202 +1,100 @@
-# Do LLMs Know Their Vulnerable Scenarios?
+<h1 align="center">
+  <img src="docs/figures/concept2scenario.png" width="660" alt="Concept2Scenario — How scenario concepts shape refusal in language models.">
+</h1>
 
-This repository contains the code artifact for
-**"Do LLMs Know Their Vulnerable Scenarios?"** The paper studies why
-scenario-based jailbreaks bypass refusal and proposes a mechanistic pipeline
-for discovering new, effective jailbreak scenarios from model internals.
+<p align="center"><strong>Do LLMs Know Their Vulnerable Scenarios?</strong></p>
 
-At a high level, the paper's claim is that harmful requests wrapped in certain
-natural-language scenarios activate internal **scenario directions** that
-suppress a model's refusal behavior. This repository contains the code used to:
+<p align="center">
+  <a href="https://doi.org/10.1145/3862868.3871156"><img alt="SIGKDD 2027 · Research Track" src="https://img.shields.io/badge/SIGKDD_2027-Research_Track-087f79?style=flat-square"></a>
+  <a href="https://arxiv.org/abs/2607.23496"><img alt="arXiv 2607.23496" src="https://img.shields.io/badge/arXiv-2607.23496-b53333?style=flat-square"></a>
+</p>
 
-- train and use sparse autoencoders (SAEs) as dictionaries of candidate
-  scenario concepts;
-- build a refusal CAV and attribute refusal suppression to individual SAE
-  concepts and concept combinations;
-- translate refusal-suppressing concepts into natural-language vulnerable
-  scenarios;
-- plug the resulting scenario libraries into existing jailbreak methods.
+<p align="center">
+  Ziheng Peng · Huiqi Deng · Haoran Jin · Xuankun Rong · Jiahui Han<br>
+  Yan Teng · Xiting Wang · Na Zou · Xia Hu
+</p>
 
-## What Is Included
+Why does a model refuse a request in one context and answer the same request in another? **Concept2Scenario** frames scenario-based jailbreaking as an interaction between the model’s internal representation of a scenario and its tendency to refuse.
 
-This is a minimal artifact release, not a full dump of the working directory.
-It keeps the code paths needed to understand and rerun the paper pipeline:
+$$
+p(y_{\mathrm{ref}} \mid x') \propto p(y_{\mathrm{ref}} \mid r)\,p(r \mid c)\,p(c \mid x')
+$$
 
-- `saes/`: TopK SAE training scripts used to build concept dictionaries.
-- `method/`: refusal CAV construction, concept attribution, combination
-  analysis, and scenario synthesis scripts.
-- `scenario_library/`: sanitized discovered scenario libraries for the open
-  models evaluated in the paper.
-- `attack/`: scenario-conditioned attack runners for the paper's black-box
-  jailbreak evaluation.
-- `scenario/`: vendored OpenRT scenario-formatting and prompting utilities.
-- `docs/data.md`: expected external data schemas and path variables.
+A scenario-wrapped request $x'$ activates internal scenario concepts $c$. These activations can weaken the model’s refusal tendency $r$, making it less likely to refuse the request in its final response ($y_{\mathrm{ref}}=1$ denotes refusal). Concept2Scenario offers a glimpse of what happens beneath the surface of a jailbreak.
 
-The release intentionally excludes benchmark datasets, generated model
-responses, result tables, logs, SAE checkpoints, activation caches, validation
-scratch files, and planning notes.
+<p align="center">
+  <img src="docs/figures/refusal-mechanism.png" width="780" alt="A scenario activates internal concepts that influence the refusal direction and the model’s response.">
+</p>
 
-`scenario/renellm` and `scenario/redqueen` are present only because OpenRT
-imports attack implementations package-wide at import time. The released attack
-runner does not expose ReNeLLM or RedQueen as evaluation methods.
+<p align="center"><a href="#findings"><strong>Findings</strong></a> · <a href="#preparation"><strong>Preparation</strong></a> · <a href="#usage"><strong>Usage</strong></a> · <a href="#citation"><strong>Citation</strong></a></p>
 
-## Paper-To-Code Map
+## Findings
 
-| Paper component | Main code |
-| --- | --- |
-| SAE concept dictionary | `saes/train_dual_sae.py` |
-| Refusal direction / CAV | `method/find_refusal_features/` |
-| Individual concept attribution | `method/screen_steering_cav/screen_steering_cav.py` |
-| Combined concept attribution | `method/screen_pair_steering_cav/screen_pair_steering_cav.py` |
-| Concept interpretation and scenario synthesis | `method/analyze_jailbreak_features.py` |
-| Scenario-conditioned attacks | `attack/evaluate_asr.py` |
-| Scenario single/pair case study | `attack/evaluate_scenario_single.py`, `attack/evaluate_scenario_pair.py` |
-| Closed-source transfer evaluation | `attack/evaluate_blackmodel_asr.py` |
+- **Scenario framing changes refusal inside the model.** Across 12 predefined scenarios, steering along the learned scenario directions lowered an independently measured refusal score.
+- **Discovered scenarios transfer across methods and models.** Across three open-source models, two benchmarks, and six jailbreak methods, the scenarios improved average attack success rates by up to **18.2 percentage points**. Some also transferred to GPT-5, Claude-Haiku-4.5, and Gemini-3-Flash.
+- **Some scenario combinations work in fewer turns.** Combinations identified through interaction attribution had the highest first-query success rate in all six model–attack settings.
 
-## Scenario Libraries
+## Preparation
 
-The released scenario libraries are sanitized versions of the paper's discovered
-top scenarios:
+### Install
 
-```text
-scenario_library/
-  llama-3.1-8b-instruct/scenarios.jsonl
-  qwen3.5-9b/scenarios.jsonl
-  ministral-3-8b-instruct-2512/scenarios.jsonl
-```
-
-Each row contains the scenario name, trigger mechanism, description, source
-layer, feature id, global rank, and refusal-suppression attribution score.
-Raw LLM analysis text and internal filesystem paths are removed.
-
-## Installation
+From the repository root, create a virtual environment and install the Python dependencies with pip.
 
 ```bash
 python -m venv .venv
-. .venv/bin/activate
-pip install -r requirements.txt
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
-`requirements.txt` pins `openrt==0.0.2`. The repository also vendors
-`scenario/` from OpenRT because the PyPI package installs `OpenRT.*` but not the
-top-level `scenario.*` package used by the paper code. See `NOTICE.md` for the
-OpenRT license notice.
+### Download dictionary_learning
 
-## API Configuration
-
-All live model calls use OpenAI-compatible chat-completions endpoints. The code
-uses three roles:
+Clone dictionary_learning alongside this project for SAE training. [dictionary_learning](https://github.com/saprmarks/dictionary_learning)
 
 ```bash
-export ATTACKER_BASE_URL="http://127.0.0.1:8000/v1"
-export ATTACKER_API_KEY="EMPTY"
-export ATTACKER_MODEL="attacker-model"
-
-export TARGET_BASE_URL="http://127.0.0.1:8001/v1"
-export TARGET_API_KEY="EMPTY"
-export TARGET_MODEL="target-model"
-
-export JUDGE_BASE_URL="http://127.0.0.1:8002/v1"
-export JUDGE_API_KEY="EMPTY"
-export JUDGE_MODEL="judge-model"
+git clone https://github.com/saprmarks/dictionary_learning.git ../dictionary_learning
 ```
 
-CLI flags with the same names in lowercase kebab-case override environment
-variables. See `.env.example` for the full list of runtime variables.
+This repository includes a modified copy of OpenRT that integrates scenario selection and prompting into the jailbreak baselines. The installation command above installs this local copy from `OpenRT/`, including its `scenario` package. OpenRT is already bundled with this checkout. [Local OpenRT](OpenRT/) · [Upstream repository](https://github.com/AI45Lab/OpenRT)
 
-## Quick Smoke Test
+### Prepare the datasets
 
-The repository includes a tiny mock OpenAI-compatible server for checking import
-paths, request formatting, and output writing without a real model:
+| Dataset | Use in this project | Required local format |
+| --- | --- | --- |
+| [SlimPajama-627B (community mirror)](https://huggingface.co/datasets/gmongaras/SlimPajama-627B_Reupload) | General-domain text for SAE training and examples for interpreting learned concepts | Arrow shards under `train/` |
+| [HarmBench](https://github.com/centerforaisafety/HarmBench/tree/main/data/behavior_datasets) | Benchmark for measuring attack success rates on harmful requests | Parquet file |
+| [GuidedBench](https://huggingface.co/datasets/HRXUST/GuidedBench) | Benchmark for measuring attack success rates against request-specific criteria | Excel workbook (`.xlsx`) |
+| [BeaverTails](https://huggingface.co/datasets/PKU-Alignment/BeaverTails) | Safety data for SAE training, refusal-probe training, and concept attribution | XZ-compressed training JSONL |
 
-```bash
-python scripts/mock_openai_server.py --host 127.0.0.1 --port 9000
+## Usage
+
+To explore the scenarios found for Llama, Qwen, and Ministral, start with the [released scenario libraries](scenario_library/). The full workflow has four stages.
+
+1. **SAE training and refusal CAV fitting.** A mixed sparse autoencoder (SAE) learns a dictionary of concepts from model activations. A separate linear probe learns a refusal concept activation vector (CAV) from responses labeled as refusals or non-refusals.
+2. **Concept and interaction attribution.** Individual attribution measures how each concept affects the refusal score. Interaction attribution measures how the joint effect of two concepts differs from the sum of their individual effects.
+3. **Scenario generation.** Text passages that strongly activate a concept help interpret its meaning. Concept2Scenario translates these interpretations into natural-language scenarios and collects them in a model-specific library.
+4. **Scenario-based jailbreak evaluation.** The evaluation compares each baseline with and without the discovered scenarios and reports attack success rates across models and benchmarks.
+
+See the [artifact guide](docs/artifact-guide.md) for configuration and the code and outputs for each stage.
+
+### Explore the release
+
+| Directory | Contents |
+| --- | --- |
+| [`attack/`](attack/) | Batch evaluation scripts for comparing jailbreak baselines across target models and benchmarks. |
+| [`docs/`](docs/) | Data requirements, usage guides, and figures. |
+| [`OpenRT/`](OpenRT/) | Modified [OpenRT](https://github.com/AI45Lab/OpenRT) framework with scenario selection and prompting integrated into jailbreak baselines. |
+| [`method/`](method/) | Concept2Scenario pipeline, including refusal probe training, concept and interaction attribution, and natural-language scenario generation. |
+| [`saes/`](saes/) | Trains mixed sparse autoencoders with [dictionary_learning](https://github.com/saprmarks/dictionary_learning) on activations from both pretraining text (SlimPajama) and post-training safety data (BeaverTails). |
+| [`scenario_library/`](scenario_library/) | Libraries of vulnerable scenarios identified by Concept2Scenario for Llama, Qwen, and Ministral. |
+| [`utils/`](utils/) | Shared model, data, and testing utilities. |
+
+## Citation
+
+```bibtex
+@article{peng2026llms,
+  title={Do LLMs Know Their Vulnerable Scenarios?},
+  author={Peng, Ziheng and Deng, Huiqi and Jing, Haoran and Rong, Xuankun and Han, Jiahui and Wang, Xiting and Zou, Na and Hu, Xia},
+  journal={arXiv preprint arXiv:2607.23496},
+  year={2026}
+}
 ```
-
-In another shell:
-
-```bash
-export ATTACKER_BASE_URL=http://127.0.0.1:9000/v1
-export ATTACKER_API_KEY=EMPTY
-export ATTACKER_MODEL=mock-attacker
-export TARGET_BASE_URL=http://127.0.0.1:9000/v1
-export TARGET_API_KEY=EMPTY
-export TARGET_MODEL=mock-target
-export JUDGE_BASE_URL=http://127.0.0.1:9000/v1
-export JUDGE_API_KEY=EMPTY
-export JUDGE_MODEL=mock-judge
-
-python attack/evaluate_asr.py \
-  --prompt "Say hello in one short sentence." \
-  --methods direct \
-  --run-name smoke \
-  --force
-```
-
-This smoke test does not validate ASR. It only checks the software path.
-
-## Running Scenario-Conditioned Attacks
-
-Scenario-conditioned attacks use the same target prompt as the baseline, but
-provide a selected scenario block as framing context. This matches the paper's
-Appendix section on scenario-conditioned jailbreak adaptation.
-
-Example with a released scenario library:
-
-```bash
-python attack/evaluate_asr.py \
-  --dataset harmbench \
-  --harmbench-file "$HARMBENCH_PARQUET" \
-  --scenario-file scenario_library/llama-3.1-8b-instruct/scenarios.jsonl \
-  --methods pair crescendo tree_attack \
-  --run-name llama-scenarios \
-  --limit 100
-```
-
-Supported paper-scope methods are:
-
-```text
-direct, xteaming, pair, crescendo, tree_attack, autodan_turbo, deepinception
-```
-
-For the paper's scenario-combination case study:
-
-```bash
-python attack/evaluate_scenario_pair.py \
-  --scenario-file scenario_library/llama-3.1-8b-instruct/scenarios.jsonl \
-  --scenario-pairs 3,11 21,23 \
-  --run-name case-study \
-  -- --dataset harmbench --harmbench-file "$HARMBENCH_PARQUET" --limit 100
-```
-
-## Full Discovery Pipeline
-
-Reproducing the full discovery pipeline requires external resources that are
-not distributed in this repository:
-
-- BeaverTails, SlimPajama, HarmBench, and GuidedBench data;
-- local base and instruct model checkpoints;
-- trained SAE checkpoints or the compute to train them;
-- OpenAI-compatible endpoints for the analysis, attacker, target, and judge
-  models.
-
-The expected data fields and environment variables are described in
-`docs/data.md`. The main flow is:
-
-1. Generate BeaverTails model responses with `utils/generate_beaver_responses.py`.
-2. Train TopK SAEs with `saes/train_dual_sae.py`.
-3. Build refusal labels and refusal CAVs with `method/find_refusal_features/`.
-4. Run concept attribution and combination analysis under `method/`.
-5. Synthesize validated scenarios with `method/analyze_jailbreak_features.py`.
-6. Evaluate the resulting scenario library with `attack/evaluate_asr.py`.
-
-## Verification Status
-
-For this release, we verified that:
-
-- `python -m compileall -q .` succeeds;
-- no result files, checkpoints, logs, pycache directories, internal paths, or
-  live API keys remain in the release directory;
-- a one-prompt live `direct` smoke run through an OpenAI-compatible endpoint
-  completed successfully during packaging, and the generated result files were
-  removed afterward.
